@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Juego del Gato - Bola y Tache</title>
+    <!-- Tailwind CSS para el diseño -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Iconos de Lucide o FontAwesome para mejorar visuales -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Confetti para celebrar las victorias del usuario -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&display=swap');
+        body {
+            font-family: 'Outfit', sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);
+        }
+        .glass {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .cell-hover:hover {
+            transform: scale(1.03);
+            background: rgba(51, 65, 85, 0.8);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-between p-4 text-slate-100 overflow-x-hidden">
+
+    <!-- Encabezado Principal -->
+    <header class="w-full max-w-md text-center my-4 animate-fade-in">
+        <h1 class="text-4xl font-extrabold tracking-wider bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 to-fuchsia-500 flex items-center justify-center gap-2">
+            <i class="fa-solid fa-gamepad"></i> EL GATO
+        </h1>
+        <p class="text-xs text-slate-400 mt-1 uppercase tracking-widest">Tache (X) & Bola (O)</p>
+    </header>
+
+    <!-- Contenedor de la Aplicación -->
+    <main class="w-full max-w-md flex flex-col gap-5 flex-grow justify-center">
+        
+        <!-- Configuración y Selectores de Modo -->
+        <div class="glass rounded-2xl p-4 shadow-xl flex flex-col gap-3">
+            <!-- Selector de Modo de Juego -->
+            <div class="flex bg-slate-900/50 p-1 rounded-xl">
+                <button id="btn-mode-ai" onclick="setGameMode('ai')" class="flex-1 py-2 px-3 rounded-lg text-sm font-semibold transition-all duration-300 bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow">
+                    <i class="fa-solid fa-robot mr-1.5"></i> Contra IA
+                </button>
+                <button id="btn-mode-local" onclick="setGameMode('local')" class="flex-1 py-2 px-3 rounded-lg text-sm font-semibold text-slate-400 hover:text-white transition-all duration-300">
+                    <i class="fa-solid fa-user-group mr-1.5"></i> 2 Jugadores
+                </button>
+            </div>
+
+            <!-- Selector de Símbolo y Dificultad (Solo visibles en modo IA) -->
+            <div id="ai-options" class="grid grid-cols-2 gap-3 mt-1">
+                <div>
+                    <label class="text-xs text-slate-400 block mb-1">Tu Símbolo</label>
+                    <div class="flex bg-slate-900/50 p-1 rounded-lg">
+                        <button id="btn-symbol-x" onclick="setHumanSymbol('X')" class="flex-1 py-1 text-sm font-bold rounded bg-cyan-500/20 text-cyan-400 border border-cyan-500/30">X</button>
+                        <button id="btn-symbol-o" onclick="setHumanSymbol('O')" class="flex-1 py-1 text-sm font-bold rounded text-slate-400 hover:text-white">O</button>
+                    </div>
+                </div>
+                <div>
+                    <label class="text-xs text-slate-400 block mb-1">Dificultad IA</label>
+                    <select id="select-difficulty" onchange="setDifficulty(this.value)" class="w-full py-1.5 px-2 text-sm bg-slate-900/80 border border-slate-700 rounded-lg text-slate-200 outline-none focus:border-cyan-500">
+                        <option value="easy">Fácil 🥴</option>
+                        <option value="medium" selected>Medio 😎</option>
+                        <option value="hard">Imposible 🤖</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <!-- Marcador / Puntuación -->
+        <div class="glass rounded-2xl p-3 shadow-md grid grid-cols-3 text-center gap-1">
+            <div class="p-2 rounded-xl bg-cyan-500/10 border border-cyan-500/20">
+                <div class="text-xs text-cyan-400 font-semibold" id="score-player1-label">Jugador (X)</div>
+                <div class="text-2xl font-bold text-white mt-1" id="score-player1">0</div>
+            </div>
+            <div class="p-2 rounded-xl bg-slate-500/10 border border-slate-500/20">
+                <div class="text-xs text-slate-400 font-semibold">Empates</div>
+                <div class="text-2xl font-bold text-white mt-1" id="score-ties">0</div>
+            </div>
+            <div class="p-2 rounded-xl bg-fuchsia-500/10 border border-fuchsia-500/20">
+                <div class="text-xs text-fuchsia-400 font-semibold" id="score-player2-label">IA (O)</div>
+                <div class="text-2xl font-bold text-white mt-1" id="score-player2">0</div>
+            </div>
+        </div>
+
+        <!-- Indicador de Turno Actual -->
+        <div class="text-center">
+            <p class="text-sm font-semibold tracking-wide" id="turn-indicator">
+                Turno de: <span class="text-cyan-400 font-bold" id="current-player-display">X</span>
+            </p>
+        </div>
+
+        <!-- Tablero de Juego (El Gato) -->
+        <div class="aspect-square w-full max-w-sm mx-auto bg-slate-900/60 p-4 rounded-3xl border border-slate-800 shadow-2xl relative">
+            <div class="grid grid-cols-3 grid-rows-3 gap-3 h-full w-full">
+                <!-- 9 Celdas del Tablero -->
+                <button onclick="cellClicked(0)" id="cell-0" class="cell-hover bg-slate-800/80 rounded-2xl flex items-center justify-center transition-all duration-200 shadow-inner group">
+                    <span class="text-4xl md:text-5xl font-extrabold transition-all duration-300 scale-90 opacity-0 group-hover:scale-100"></span>
+                </button>
+                <button onclick="cellClicked(1)" id="cell-1" class="cell-hover bg-slate-800/80 rounded-2xl flex items-center justify-center transition-all duration-200 shadow-inner group">
+                    <span class="text-4xl md:text-5xl font-extrabold transition-all duration-300 scale-90 opacity-0 group-hover:scale-100"></span>
+                </button>
+                <button onclick="cellClicked(2)" id="cell-2" class="cell-hover bg-slate-800/80 rounded-2xl flex items-center justify-center transition-all duration-200 shadow-inner group">
+                    <span class="text-4xl md:text-5xl font-extrabold transition-all duration-300 scale-90 opacity-0 group-hover:scale-100"></span>
+                </button>
+                
+                <button onclick="cellClicked(3)" id="cell-3" class="cell-hover bg-slate-800/80 rounded-2xl flex items-center justify-center transition-all duration-200 shadow-inner group">
+                    <span class="text-4xl md:text-5xl font-extrabold transition-all duration-300 scale-90 opacity-0 group-hover:scale-100"></span>
+                </button>
+                <button onclick="cellClicked(4)" id="cell-4" class="cell-hover bg-slate-800/80 rounded-2xl flex items-center justify-center transition-all duration-200 shadow-inner group">
+                    <span class="text-4xl md:text-5xl font-extrabold transition-all duration-300 scale-90 opacity-0 group-hover:scale-100"></span>
+                </button>
+                <button onclick="cellClicked(5)" id="cell-5" class="cell-hover bg-slate-800/80 rounded-2xl flex items-center justify-center transition-all duration-200 shadow-inner group">
+                    <span class="text-4xl md:text-5xl font-extrabold transition-all duration-300 scale-90 opacity-0 group-hover:scale-100"></span>
+                </button>
+                
+                <button onclick="cellClicked(6)" id="cell-6" class="cell-hover bg-slate-800/80 rounded-2xl flex items-center justify-center transition-all duration-200 shadow-inner group">
+                    <span class="text-4xl md:text-5xl font-extrabold transition-all duration-300 scale-90 opacity-0 group-hover:scale-100"></span>
+                </button>
+                <button onclick="cellClicked(7)" id="cell-7" class="cell-hover bg-slate-800/80 rounded-2xl flex items-center justify-center transition-all duration-200 shadow-inner group">
+                    <span class="text-4xl md:text-5xl font-extrabold transition-all duration-300 scale-90 opacity-0 group-hover:scale-100"></span>
+                </button>
+                <button onclick="cellClicked(8)" id="cell-8" class="cell-hover bg-slate-800/80 rounded-2xl flex items-center justify-center transition-all duration-200 shadow-inner group">
+                    <span class="text-4xl md:text-5xl font-extrabold transition-all duration-300 scale-90 opacity-0 group-hover:scale-100"></span>
+                </button>
+            </div>
+
+            <!-- Bloqueador de Tablero mientras la IA piensa -->
+            <div id="board-blocker" class="absolute inset-0 bg-transparent cursor-not-allowed hidden"></div>
+        </div>
+
+        <!-- Botón de Reiniciar -->
+        <div class="flex gap-3 justify-center mb-4">
+            <button onclick="resetGame()" class="py-3 px-6 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-semibold shadow transition-all duration-200 flex items-center gap-2">
+                <i class="fa-solid fa-arrow-rotate-left"></i> Reiniciar Partida
+            </button>
+            <button onclick="clearScore()" class="py-3 px-4 bg-red-950/40 hover:bg-red-900/40 text-red-400 border border-red-900/30 rounded-xl font-semibold transition-all duration-200 flex items-center gap-2" title="Limpiar Marcador">
+                <i class="fa-solid fa-trash"></i>
+            </button>
+        </div>
+    </main>
+
+    <!-- Modal de Fin de Juego (Ganaste/Perdiste) -->
+    <div id="game-over-modal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-md flex items-center justify-center z-50 transition-all duration-300 opacity-0 pointer-events-none px-4">
+        <div class="glass max-w-sm w-full rounded-3xl p-6 text-center shadow-2xl border border-slate-700/50 transform scale-95 transition-all duration-300" id="modal-content">
+            <!-- Icono animado o Ilustración -->
+            <div id="modal-icon-container" class="w-20 h-20 mx-auto rounded-full bg-slate-800 flex items-center justify-center text-4xl mb-4">
+                🏆
+            </div>
+            <!-- Título Principal (Ganaste / Perdiste) -->
+            <h2 id="modal-title" class="text-3xl font-extrabold text-white mb-2">¡Has Ganado!</h2>
+            <!-- Mensaje secundario descriptivo -->
+            <p id="modal-message" class="text-slate-400 text-sm mb-6">¡Venciste a la inteligencia artificial como un campeón!</p>
+            
+            <!-- Botón de Jugar de Nuevo -->
+            <button onclick="closeModalAndReset()" class="w-full py-3 bg-gradient-to-r from-cyan-500 to-fuchsia-600 text-white font-bold rounded-xl shadow-lg shadow-cyan-500/20 hover:brightness-110 active:scale-95 transition-all duration-200">
+                ¡Jugar de nuevo!
+            </button>
+        </div>
+    </div>
+
+    <!-- Pie de página -->
+    <footer class="text-center text-xs text-slate-500 mt-4 pb-2">
+        Creado con <i class="fa-solid fa-heart text-red-500"></i> para dos jugadores y modo automático
+    </footer>
+
+    <!-- LÓGICA DE JUEGO -->
+    <script>
+        // Estado del Juego
+        let board = ['', '', '', '', '', '', '', '', ''];
+        let humanPlayer = 'X';
+        let aiPlayer = 'O';
+        let currentPlayer = 'X';
+        let gameActive = true;
+        let gameMode = 'ai'; // 'ai' o 'local'
+        let difficulty = 'medium'; // 'easy', 'medium', 'hard'
+        
+        let scoreX = 0;
+        let scoreO = 0;
+        let scoreTies = 0;
+
+        // Combinaciones Ganadoras
+        const winConditions = [
+            [0, 1, 2], [3, 4, 5], [6, 7, 8], // Filas
+            [0, 3, 6], [1, 4, 7], [2, 5, 8], // Columnas
+            [0, 4, 8], [2, 4, 6]             // Diagonales
+        ];
+
+        // Al iniciar la página
+        window.addEventListener('DOMContentLoaded', () => {
+            updateLabels();
+            resetGame();
+        });
+
+        // Configurar el Modo de Juego
+        function setGameMode(mode) {
+            gameMode = mode;
+            
+            // Actualizar diseño de botones de selección
+            const btnAi = document.getElementById('btn-mode-ai');
+            const btnLocal = document.getElementById('btn-mode-local');
+            const aiOptions = document.getElementById('ai-options');
+
+            if (mode === 'ai') {
+                btnAi.className = "flex-1 py-2 px-3 rounded-lg text-sm font-semibold transition-all duration-300 bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow";
+                btnLocal.className = "flex-1 py-2 px-3 rounded-lg text-sm font-semibold text-slate-400 hover:text-white transition-all duration-300";
+                aiOptions.classList.remove('hidden');
+            } else {
+                btnLocal.className = "flex-1 py-2 px-3 rounded-lg text-sm font-semibold transition-all duration-300 bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow";
+                btnAi.className = "flex-1 py-2 px-3 rounded-lg text-sm font-semibold text-slate-400 hover:text-white transition-all duration-300";
+                aiOptions.classList.add('hidden');
+            }
+
+            clearScore();
+            updateLabels();
+            resetGame();
+        }
+
+        // Elegir Símbolo del Jugador en Modo IA
+        function setHumanSymbol(symbol) {
+            if (symbol === 'X') {
+                humanPlayer = 'X';
+                aiPlayer = 'O';
+                document.getElementById('btn-symbol-x').className = "flex-1 py-1 text-sm font-bold rounded bg-cyan-500/20 text-cyan-400 border border-cyan-500/30";
+                document.getElementById('btn-symbol-o').className = "flex-1 py-1 text-sm font-bold rounded text-slate-400 hover:text-white";
+            } else {
+                humanPlayer = 'O';
+                aiPlayer = 'X';
+                document.getElementById('btn-symbol-o').className = "flex-1 py-1 text-sm font-bold rounded bg-fuchsia-500/20 text-fuchsia-400 border border-fuchsia-500/30";
+                document.getElementById('btn-symbol-x').className = "flex-1 py-1 text-sm font-bold rounded text-slate-400 hover:text-white";
+            }
+            updateLabels();
+            resetGame();
+        }
+
+        // Configurar dificultad
+        function setDifficulty(value) {
+            difficulty = value;
+            resetGame();
+        }
+
+        // Actualizar etiquetas del marcador de puntajes
+        function updateLabels() {
+            const lblP1 = document.getElementById('score-player1-label');
+            const lblP2 = document.getElementById('score-player2-label');
+
+            if (gameMode === 'ai') {
+                lblP1.innerText = `Tú (${humanPlayer})`;
+                lblP2.innerText = `IA (${aiPlayer})`;
+                lblP1.className = humanPlayer === 'X' ? "text-xs text-cyan-400 font-semibold" : "text-xs text-fuchsia-400 font-semibold";
+                lblP2.className = aiPlayer === 'X' ? "text-xs text-cyan-400 font-semibold" : "text-xs text-fuchsia-400 font-semibold";
+            } else {
+                lblP1.innerText = "Jugador 1 (X)";
+                lblP2.innerText = "Jugador 2 (O)";
+                lblP1.className = "text-xs text-cyan-400 font-semibold";
+                lblP2.className = "text-xs text-fuchsia-400 font-semibold";
+            }
+        }
+
+        // Acción al presionar una celda
+        function cellClicked(index) {
+            if (board[index] !== '' || !gameActive) return;
+
+            // Evitar clics del jugador si es turno de la IA
+            if (gameMode === 'ai' && currentPlayer !== humanPlayer) return;
+
+            makeMove(index, currentPlayer);
+        }
+
+        // Ejecutar un movimiento en el tablero
+        function makeMove(index, player) {
+            board[index] = player;
+            
+            // Actualizar celda en el DOM
+            const cell = document.getElementById(`cell-${index}`);
+            const span = cell.querySelector('span');
+            span.innerText = player;
+            span.classList.remove('opacity-0', 'scale-90');
+            span.classList.add('opacity-100', 'scale-100');
+
+            if (player === 'X') {
+                span.className = "text-4xl md:text-5xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-500 transition-all duration-300 scale-100 opacity-100";
+            } else {
+                span.className = "text-4xl md:text-5xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-fuchsia-400 to-pink-500 transition-all duration-300 scale-100 opacity-100";
+            }
+
+            // Verificar Estado del juego
+            if (checkWin(board, player)) {
+                endGame(player);
+                return;
+            }
+
+            if (checkTie(board)) {
+                endGame('draw');
+                return;
+            }
+
+            // Cambiar turno
+            currentPlayer = currentPlayer === 'X' ? 'O' : 'X';
+            updateTurnDisplay();
+
+            // Si es modo IA y el siguiente turno le pertenece a la IA
+            if (gameMode === 'ai' && currentPlayer === aiPlayer && gameActive) {
+                // Activar bloqueador para evitar que el usuario pulse mientras la IA piensa
+                document.getElementById('board-blocker').classList.remove('hidden');
+                
+                // Retraso artificial para dar la sensación de que la IA está pensando
+                setTimeout(() => {
+                    const aiBestMove = getAiMove();
+                    makeMove(aiBestMove, aiPlayer);
+                    document.getElementById('board-blocker').classList.add('hidden');
+                }, 400);
+            }
+        }
+
+        // Actualizar visualmente de quién es el turno
+        function updateTurnDisplay() {
+            const display = document.getElementById('current-player-display');
+            display.innerText = currentPlayer;
+            if (currentPlayer === 'X') {
+                display.className = "text-cyan-400 font-bold";
+            } else {
+                display.className = "text-fuchsia-400 font-bold";
+            }
+        }
+
+        // Comprobar si hay un ganador
+        function checkWin(tempBoard, player) {
+            return winConditions.some(condition => {
+                return condition.every(index => tempBoard[index] === player);
+            });
+        }
+
+        // Comprobar si hay un empate
+        function checkTie(tempBoard) {
+            return tempBoard.every(cell => cell !== '');
+        }
+
+        // Algoritmo de Inteligencia Artificial (IA)
+        function getAiMove() {
+            if (difficulty === 'easy') {
+                // Movimiento Aleatorio
+                return getRandomMove();
+            } else if (difficulty === 'medium') {
+                // Inteligencia básica: Si puede ganar gana, si puede bloquear bloquea, si no, aleatorio
+                return getMediumMove();
+            } else {
+                // Minimax (Imposible de vencer)
+                return getBestMinimaxMove();
+            }
+        }
+
+        // IA - Nivel Fácil (Random)
+        function getRandomMove() {
+            const availableCells = [];
+            board.forEach((cell, index) => {
+                if (cell === '') availableCells.push(index);
+            });
+            return availableCells[Math.floor(Math.random() * availableCells.length)];
+        }
+
+        // IA - Nivel Medio
+        function getMediumMove() {
+            // 1. Ver si la IA tiene una jugada ganadora inmediata
+            for (let i = 0; i < board.length; i++) {
+                if (board[i] === '') {
+                    board[i] = aiPlayer;
+                    if (checkWin(board, aiPlayer)) {
+                        board[i] = ''; // Revertir
+                        return i;
+                    }
+                    board[i] = ''; // Revertir
+                }
+            }
+
+            // 2. Ver si la IA necesita bloquear una victoria inminente del Humano
+            for (let i = 0; i < board.length; i++) {
+                if (board[i] === '') {
+                    board[i] = humanPlayer;
+                    if (checkWin(board, humanPlayer)) {
+                        board[i] = ''; // Revertir
+                        return i;
+                    }
+                    board[i] = ''; // Revertir
+                }
+            }
+
+            // 3. Tomar el centro si está libre (prioridad táctica)
+            if (board[4] === '') return 4;
+
+            // 4. Si no, hacer movimiento aleatorio
+            return getRandomMove();
+        }
+
+        // IA - Nivel Imposible (Minimax)
+        function getBestMinimaxMove() {
+            let bestScore = -Infinity;
+            let move;
+            
+            for (let i = 0; i < board.length; i++) {
+                if (board[i] === '') {
+                    board[i] = aiPlayer;
+                    let score = minimax(board, 0, false);
+                    board[i] = '';
+                    if (score > bestScore) {
+                        bestScore = score;
+                        move = i;
+                    }
+                }
+            }
+            return move;
+        }
+
+        // Algoritmo Minimax
+        function minimax(tempBoard, depth, isMaximizing) {
+            // Casos base (evaluación de hojas de árbol)
+            if (checkWin(tempBoard, aiPlayer)) return 10 - depth;
+            if (checkWin(tempBoard, humanPlayer)) return depth - 10;
+            if (checkTie(tempBoard)) return 0;
+
+            if (isMaximizing) {
+                let bestScore = -Infinity;
+                for (let i = 0; i < tempBoard.length; i++) {
+                    if (tempBoard[i] === '') {
+                        tempBoard[i] = aiPlayer;
+                        let score = minimax(tempBoard, depth + 1, false);
+                        tempBoard[i] = '';
+                        bestScore = Math.max(score, bestScore);
+                    }
+                }
+                return bestScore;
+            } else {
+                let bestScore = Infinity;
+                for (let i = 0; i < tempBoard.length; i++) {
+                    if (tempBoard[i] === '') {
+                        tempBoard[i] = humanPlayer;
+                        let score = minimax(tempBoard, depth + 1, true);
+                        tempBoard[i] = '';
+                        bestScore = Math.min(score, bestScore);
+                    }
+                }
+                return bestScore;
+            }
+        }
+
+        // Finalizar Partida (Ganador o Empate)
+        function endGame(result) {
+            gameActive = false;
+            
+            const modal = document.getElementById('game-over-modal');
+            const modalContent = document.getElementById('modal-content');
+            const modalTitle = document.getElementById('modal-title');
+            const modalMessage = document.getElementById('modal-message');
+            const modalIconContainer = document.getElementById('modal-icon-container');
+
+            if (result === 'draw') {
+                scoreTies++;
+                document.getElementById('score-ties').innerText = scoreTies;
+                
+                modalTitle.innerText = "¡Empate!";
+                modalTitle.className = "text-3xl font-extrabold text-slate-300 mb-2";
+                modalMessage.innerText = "¡Estuvieron muy parejos! Nadie se lleva los puntos de esta ronda.";
+                modalIconContainer.innerText = "🤝";
+                modalIconContainer.className = "w-20 h-20 mx-auto rounded-full bg-slate-800 flex items-center justify-center text-4xl mb-4 text-slate-400";
+            } else {
+                // Hubo un ganador de verdad
+                const winnerIsX = (result === 'X');
+                
+                if (gameMode === 'ai') {
+                    // Si es contra la IA
+                    const humanWon = (result === humanPlayer);
+                    if (humanWon) {
+                        if (humanPlayer === 'X') scoreX++; else scoreO++;
+                        
+                        modalTitle.innerText = "¡Ganaste! 🎉";
+                        modalTitle.className = "text-3xl font-extrabold text-cyan-400 mb-2";
+                        modalMessage.innerText = `¡Eres increíble! Superaste a la IA en dificultad ${getDifficultyText()}.`;
+                        modalIconContainer.innerText = "🏆";
+                        modalIconContainer.className = "w-20 h-20 mx-auto rounded-full bg-cyan-950 flex items-center justify-center text-4xl mb-4 text-cyan-400 animate-bounce";
+                        
+                        // Llenar pantalla de confeti
+                        triggerConfetti();
+                    } else {
+                        if (aiPlayer === 'X') scoreX++; else scoreO++;
+
+                        modalTitle.innerText = "¡Perdiste! 💀";
+                        modalTitle.className = "text-3xl font-extrabold text-fuchsia-400 mb-2";
+                        modalMessage.innerText = "¡La inteligencia artificial se ha llevado esta partida!";
+                        modalIconContainer.innerText = "🤖";
+                        modalIconContainer.className = "w-20 h-20 mx-auto rounded-full bg-fuchsia-950 flex items-center justify-center text-4xl mb-4 text-fuchsia-400";
+                    }
+                } else {
+                    // Si es Dos Jugadores local
+                    if (winnerIsX) {
+                        scoreX++;
+                        modalTitle.innerText = "¡Gana el Jugador 1! 👑";
+                        modalTitle.className = "text-3xl font-extrabold text-cyan-400 mb-2";
+                        modalMessage.innerText = "¡Excelente jugada de las Taches (X)!";
+                        modalIconContainer.innerText = "❌";
+                        modalIconContainer.className = "w-20 h-20 mx-auto rounded-full bg-cyan-950 flex items-center justify-center text-4xl mb-4 text-cyan-400";
+                    } else {
+                        scoreO++;
+                        modalTitle.innerText = "¡Gana el Jugador 2! 👑";
+                        modalTitle.className = "text-3xl font-extrabold text-fuchsia-400 mb-2";
+                        modalMessage.innerText = "¡Excelente jugada de las Bolas (O)!";
+                        modalIconContainer.innerText = "⭕";
+                        modalIconContainer.className = "w-20 h-20 mx-auto rounded-full bg-fuchsia-950 flex items-center justify-center text-4xl mb-4 text-fuchsia-400";
+                    }
+                    triggerConfetti();
+                }
+
+                // Actualizar marcadores en la UI
+                document.getElementById('score-player1').innerText = scoreX;
+                document.getElementById('score-player2').innerText = scoreO;
+            }
+
+            // Mostrar el Modal de Ganador
+            modal.classList.remove('pointer-events-none', 'opacity-0');
+            modalContent.classList.remove('scale-95');
+            modalContent.classList.add('scale-100');
+        }
+
+        // Obtener texto en español para el nivel de dificultad actual
+        function getDifficultyText() {
+            if (difficulty === 'easy') return 'Fácil';
+            if (difficulty === 'medium') return 'Media';
+            return 'Imposible';
+        }
+
+        // Función para lanzar confeti
+        function triggerConfetti() {
+            var count = 200;
+            var defaults = {
+                origin: { y: 0.7 }
+            };
+
+            function fire(particleRatio, opts) {
+                confetti(Object.assign({}, defaults, opts, {
+                    particleCount: Math.floor(count * particleRatio)
+                }));
+            }
+
+            fire(0.25, {
+                spread: 26,
+                startVelocity: 55,
+            });
+            fire(0.2, {
+                spread: 60,
+            });
+            fire(0.35, {
+                spread: 100,
+                decay: 0.91,
+                scalar: 0.8
+            });
+            fire(0.1, {
+                spread: 120,
+                startVelocity: 25,
+                decay: 0.92,
+                scalar: 1.2
+            });
+            fire(0.1, {
+                spread: 120,
+                startVelocity: 45,
+            });
+        }
+
+        // Cerrar Modal e iniciar un nuevo juego
+        function closeModalAndReset() {
+            const modal = document.getElementById('game-over-modal');
+            const modalContent = document.getElementById('modal-content');
+            
+            modal.classList.add('pointer-events-none', 'opacity-0');
+            modalContent.classList.remove('scale-100');
+            modalContent.classList.add('scale-95');
+            
+            resetGame();
+        }
+
+        // Reiniciar el tablero de juego sin tocar marcadores
+        function resetGame() {
+            board = ['', '', '', '', '', '', '', '', ''];
+            currentPlayer = 'X';
+            gameActive = true;
+            document.getElementById('board-blocker').classList.add('hidden');
+
+            // Limpiar visualmente celdas
+            for (let i = 0; i < 9; i++) {
+                const cell = document.getElementById(`cell-${i}`);
+                const span = cell.querySelector('span');
+                span.innerText = '';
+                span.className = "text-4xl md:text-5xl font-extrabold transition-all duration-300 scale-90 opacity-0";
+            }
+
+            updateTurnDisplay();
+
+            // Si la IA juega como "X", debe realizar el primer movimiento de inmediato
+            if (gameMode === 'ai' && aiPlayer === 'X') {
+                document.getElementById('board-blocker').classList.remove('hidden');
+                setTimeout(() => {
+                    const aiBestMove = getAiMove();
+                    makeMove(aiBestMove, aiPlayer);
+                    document.getElementById('board-blocker').classList.add('hidden');
+                }, 400);
+            }
+        }
+
+        // Limpiar marcador completo
+        function clearScore() {
+            scoreX = 0;
+            scoreO = 0;
+            scoreTies = 0;
+            document.getElementById('score-player1').innerText = 0;
+            document.getElementById('score-player2').innerText = 0;
+            document.getElementById('score-ties').innerText = 0;
+            resetGame();
+        }
+    </script>
+</body>
+</html>
